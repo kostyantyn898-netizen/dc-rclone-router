@@ -48,7 +48,8 @@ With **dc-rclone-router**, you browse your mounted clouds in Double Commander as
    python3 install.py --dry-run
    python3 install.py
    ```
-4. Launch Double Commander and press **`F5`** or **`F6`** on any file/folder involving an `rclone` mount.
+4. Launch Double Commander and use **`F5` / `F6`** on the keyboard or the **Copy / Move buttons on the toolbar** (including the middle bar between panels) on any file/folder involving an `rclone` mount.
+   > **Note:** Double Commander's bottom text bar (`F5 Copy` / `F6 Move`) and mouse drag-and-drop are hardcoded to native `cm_Copy`/`cm_Rename` in Double Commander itself and bypass Lua hooks; use keyboard `F5`/`F6` or the toolbar Copy/Move icons.
 
 To restore Double Commander's default `F5`/`F6` hotkeys at any time:
 ```bash

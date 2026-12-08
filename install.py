@@ -147,6 +147,92 @@ def patch_lua_library(xml_text: str, lib_name: str) -> tuple[str, bool, str]:
     return updated, True, old
 
 
+def patch_toolbar_buttons(xml_text: str, router: Path, uninstall: bool = False) -> tuple[str, int]:
+    """Patch (or restore) cm_Copy / cm_Rename toolbar buttons inside <Toolbars>."""
+    tb_match = re.search(r"(<Toolbars>)(.*?)(</Toolbars>)", xml_text, flags=re.S)
+    if not tb_match:
+        return xml_text, 0
+
+    tb_body = tb_match.group(2)
+    count = 0
+
+    if not uninstall:
+        def repl_install(m: re.Match[str]) -> str:
+            nonlocal count
+            block = m.group(0)
+            indent = m.group(1)
+            cmd_m = re.search(r"<Command>(cm_Copy|cm_Rename)</Command>", block)
+            if not cmd_m or "<Param>" in block:
+                return block
+            native_cmd = cmd_m.group(1)
+            mode = "copy" if native_cmd == "cm_Copy" else "move"
+            hint = (
+                "Copy (rclone terminal on mounts / native DC locally)"
+                if mode == "copy"
+                else "Move (rclone terminal on mounts / native DC locally)"
+            )
+            inner = indent + "  "
+            replacement = (
+                f"<Command>cm_ExecuteScript</Command>\n"
+                f"{inner}<Hint>{hint}</Hint>\n"
+                f"{inner}<Param>{router}</Param>\n"
+                f"{inner}<Param>{mode}</Param>\n"
+                f'{inner}<Param>%"0%Ds</Param>\n'
+                f'{inner}<Param>%"0%Dt</Param>\n'
+                f'{inner}<Param>%"0%L</Param>'
+            )
+            # Remove any existing <Hint> line to avoid duplicates
+            updated_block = re.sub(r"\n[ \t]*<Hint>.*?</Hint>", "", block, flags=re.S)
+            updated_block = updated_block.replace(cmd_m.group(0), replacement, 1)
+            count += 1
+            return updated_block
+
+        new_body = re.sub(
+            r"([ \t]*)<Command>\s*<ID>.*?</Command>\s*</Command>",
+            repl_install,
+            tb_body,
+            flags=re.S,
+        )
+    else:
+        def repl_uninstall(m: re.Match[str]) -> str:
+            nonlocal count
+            block = m.group(0)
+            if "dc_rclone_router.lua" not in block:
+                return block
+            mode_m = re.search(r"<Param>(copy|move)</Param>", block)
+            if not mode_m:
+                return block
+            native_cmd = "cm_Copy" if mode_m.group(1) == "copy" else "cm_Rename"
+            updated_block = re.sub(
+                r"<Command>cm_ExecuteScript</Command>",
+                f"<Command>{native_cmd}</Command>",
+                block,
+                count=1,
+            )
+            updated_block = re.sub(r"\n[ \t]*<Param>.*?</Param>", "", updated_block, flags=re.S)
+            updated_block = re.sub(
+                r"\n[ \t]*<Hint>(?:Copy|Move) \(rclone terminal.*?</Hint>",
+                "",
+                updated_block,
+                flags=re.S,
+            )
+            count += 1
+            return updated_block
+
+        new_body = re.sub(
+            r"([ \t]*)<Command>\s*<ID>.*?</Command>(?:\s*<(?:Hint|Param)>.*?</(?:Hint|Param)>)*\s*</Command>",
+            repl_uninstall,
+            tb_body,
+            flags=re.S,
+        )
+
+    if count == 0:
+        return xml_text, 0
+    updated = xml_text[: tb_match.start(2)] + new_body + xml_text[tb_match.end(2) :]
+    ET.fromstring(updated)
+    return updated, count
+
+
 def ensure_backup(path: Path, dry_run: bool) -> None:
     bak = path.with_suffix(path.suffix + ".dc-rclone.bak")
     if not bak.exists():
@@ -216,6 +302,8 @@ def main() -> int:
             os.chmod(HELPER_PATH, HELPER_PATH.stat().st_mode | 0o111)
 
     shortcuts_text = shortcuts_path.read_text(encoding="utf-8")
+    dc_xml_text = dc_xml_path.read_text(encoding="utf-8")
+
     if args.uninstall:
         shortcuts_text, f5_changed = replace_hotkey_in_main(
             shortcuts_text, "F5", make_native_hotkey("F5", "cm_Copy")
@@ -231,6 +319,16 @@ def main() -> int:
                 print("shortcuts.scf: restored F5 -> cm_Copy and F6 -> cm_Rename")
         else:
             print("shortcuts.scf: already using native F5/F6")
+
+        dc_xml_text, tb_restored = patch_toolbar_buttons(dc_xml_text, ROUTER_PATH, uninstall=True)
+        if tb_restored:
+            if args.dry_run:
+                print(f"[dry-run] doublecmd.xml: would restore {tb_restored} toolbar button(s)")
+            else:
+                atomic_write(dc_xml_path, dc_xml_text)
+                print(f"doublecmd.xml: restored {tb_restored} toolbar button(s)")
+        else:
+            print("doublecmd.xml: toolbar buttons already native")
         return 0
 
     shortcuts_text, f5_changed = replace_hotkey_in_main(
@@ -241,7 +339,6 @@ def main() -> int:
     )
 
     lua_lib = args.lua_lib or detect_lua_library()
-    dc_xml_text = dc_xml_path.read_text(encoding="utf-8")
     lua_changed = False
     old_lua = ""
     if lua_lib:
@@ -253,6 +350,8 @@ def main() -> int:
             file=sys.stderr,
         )
 
+    dc_xml_text, tb_patched = patch_toolbar_buttons(dc_xml_text, ROUTER_PATH, uninstall=False)
+
     if f5_changed or f6_changed:
         ensure_backup(shortcuts_path, args.dry_run)
         if args.dry_run:
@@ -263,18 +362,24 @@ def main() -> int:
     else:
         print("shortcuts.scf: already configured")
 
-    if lua_lib:
-        if lua_changed:
-            ensure_backup(dc_xml_path, args.dry_run)
-            if args.dry_run:
+    if lua_changed or tb_patched:
+        ensure_backup(dc_xml_path, args.dry_run)
+        if args.dry_run:
+            if lua_changed:
                 print(f"[dry-run] doublecmd.xml: would switch Lua library {old_lua} -> {lua_lib}")
-            else:
-                atomic_write(dc_xml_path, dc_xml_text)
-                print(f"doublecmd.xml: Lua library {old_lua} -> {lua_lib}")
+            if tb_patched:
+                print(f"[dry-run] doublecmd.xml: would route {tb_patched} toolbar Copy/Move button(s)")
         else:
-            print(f"doublecmd.xml: Lua library already set to {lua_lib}")
+            atomic_write(dc_xml_path, dc_xml_text)
+            if lua_changed:
+                print(f"doublecmd.xml: Lua library {old_lua} -> {lua_lib}")
+            if tb_patched:
+                print(f"doublecmd.xml: routed {tb_patched} toolbar Copy/Move button(s) -> {ROUTER_PATH}")
+    else:
+        if lua_lib:
+            print(f"doublecmd.xml: Lua library ({lua_lib}) and toolbar buttons already configured")
 
-    print("Done. Start Double Commander to use F5/F6 rclone routing.")
+    print("Done. Start Double Commander to use F5/F6 keys or toolbar Copy/Move buttons.")
     return 0
 
 
