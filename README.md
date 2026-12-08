@@ -67,13 +67,15 @@ You can customize behavior without editing the scripts:
 | `DC_RCLONE_STATS` | `1s` | Progress update interval (`--stats`). |
 | `DC_RCLONE_CONFIRM` | `0` | Set to `1` to ask for `Enter` confirmation before starting. |
 | `DC_RCLONE_WAIT_ON_OK` | `0` | Set to `1` to keep the terminal open after a successful transfer (errors always pause). |
+| `DC_RCLONE_REFRESH_UI` | `1` | Auto-refresh both Double Commander panels after closing via `xdotool` (X11, only if DC is focused). Set `0` to disable. |
 | `DC_RCLONE_EXTRA_FLAGS` | *(empty)* | Additional space-separated flags passed to `rclone`. |
 | `DC_RCLONE_TERMINAL` | *(auto)* | Force a specific terminal emulator binary. |
 | `DC_RCLONE_RC_SOCK_DIR` | *(auto)* | Custom directory to look for `rclone-<MountName>/rc.sock` for instant `vfs/refresh`. |
 
-## Optional: Instant VFS Refresh
+## Optional: Instant VFS & Panel Refresh
 
-If your `rclone mount` runs with `--rc --rc-addr unix:///run/rclone-<MountName>/rc.sock --rc-no-auth` (or under `/run/user/$UID/rclone-<MountName>/rc.sock`), `dc_rclone_transfer.sh` automatically triggers `vfs/refresh` on the affected directories once `rclone` finishes, so Double Commander panels show updated files immediately.
+- **VFS cache (`rclone mount`):** If your `rclone mount` runs with `--rc --rc-addr unix:///run/rclone-<MountName>/rc.sock --rc-no-auth` (or under `/run/user/$UID/rclone-<MountName>/rc.sock`), `dc_rclone_transfer.sh` automatically calls `vfs/forget` and `vfs/refresh` over the Unix socket via `curl` as soon as `rclone` finishes.
+- **Double Commander panels:** On X11 with `xdotool` installed, once the terminal closes and focus returns to Double Commander, both panels automatically refresh (`Ctrl+R`) so moved/copied items update immediately.
 
 ## License
 

@@ -13,6 +13,7 @@
 #   DC_RCLONE_STATS=1s           Progress refresh interval (default: 1s)
 #   DC_RCLONE_CONFIRM=0          Set to 1 to ask for Enter confirmation before starting
 #   DC_RCLONE_WAIT_ON_OK=0       Set to 1 to keep terminal open after a successful transfer
+#   DC_RCLONE_REFRESH_UI=1       Set to 0 to disable auto-refreshing Double Commander panels via xdotool
 #   DC_RCLONE_EXTRA_FLAGS=""     Extra space-separated flags passed to rclone
 #   DC_RCLONE_TERMINAL=""        Force a specific terminal emulator binary
 #   DC_RCLONE_RC_SOCK_DIR=""     Optional directory containing rclone-<Name>/rc.sock
@@ -24,6 +25,7 @@ CHECKERS="${DC_RCLONE_CHECKERS:-8}"
 STATS="${DC_RCLONE_STATS:-1s}"
 CONFIRM="${DC_RCLONE_CONFIRM:-0}"
 WAIT_ON_OK="${DC_RCLONE_WAIT_ON_OK:-0}"
+REFRESH_UI="${DC_RCLONE_REFRESH_UI:-1}"
 EXTRA_FLAGS_STR="${DC_RCLONE_EXTRA_FLAGS:-}"
 
 norm_path() {
@@ -183,6 +185,7 @@ launch_in_terminal() {
 refresh_vfs_dir() {
   local mnt="$1" rel="$2"
   [ -n "$mnt" ] || return 0
+  command -v curl >/dev/null 2>&1 || return 0
   local mname sock
   mname="$(basename -- "$mnt")"
   local candidates=()
@@ -196,14 +199,39 @@ refresh_vfs_dir() {
   for sock in "${candidates[@]}"; do
     if [ -S "$sock" ]; then
       if [ -n "$rel" ]; then
-        timeout 5 rclone rc --url "unix://${sock}" vfs/refresh "dir=${rel}" >/dev/null 2>&1 || true
+        curl -fsS --max-time 5 --unix-socket "$sock" -X POST \
+          --data-urlencode "dir=${rel}" "http://localhost/vfs/forget" >/dev/null 2>&1 || true
+        curl -fsS --max-time 5 --unix-socket "$sock" -X POST \
+          --data-urlencode "dir=${rel}" "http://localhost/vfs/refresh" >/dev/null 2>&1 || true
       else
-        timeout 5 rclone rc --url "unix://${sock}" vfs/refresh >/dev/null 2>&1 || true
+        curl -fsS --max-time 5 --unix-socket "$sock" -X POST \
+          "http://localhost/vfs/forget" >/dev/null 2>&1 || true
+        curl -fsS --max-time 5 --unix-socket "$sock" -X POST \
+          "http://localhost/vfs/refresh" >/dev/null 2>&1 || true
       fi
       return 0
     fi
   done
   return 0
+}
+
+refresh_dc_ui() {
+  [ "$REFRESH_UI" = "1" ] || return 0
+  [ -n "${DISPLAY:-}" ] || return 0
+  command -v xdotool >/dev/null 2>&1 || return 0
+  # Trigger Ctrl+R on both panels right after this terminal closes,
+  # strictly ONLY if Double Commander regains window focus.
+  setsid bash -c '
+    sleep 0.35
+    wid="$(xdotool getactivewindow 2>/dev/null || true)"
+    [ -n "$wid" ] || exit 0
+    cls="$(xdotool getwindowclassname "$wid" 2>/dev/null || true)"
+    case "${cls,,}" in
+      *doublecmd*)
+        xdotool key --clearmodifiers --delay 50 ctrl+r Tab ctrl+r Tab 2>/dev/null || true
+        ;;
+    esac
+  ' </dev/null >/dev/null 2>&1 &
 }
 
 print_cmd() {
@@ -490,4 +518,5 @@ echo "=================================================================="
 if (( EXIT_CODE != 0 )) || [ "$WAIT_ON_OK" = "1" ]; then
   read -r -p "Press Enter to close... " _
 fi
+refresh_dc_ui
 exit "$EXIT_CODE"
