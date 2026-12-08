@@ -221,16 +221,28 @@ refresh_dc_ui() {
   command -v xdotool >/dev/null 2>&1 || return 0
   # Trigger Ctrl+R on both panels right after this terminal closes,
   # strictly ONLY if Double Commander regains window focus.
+  # Uses getwindowpid + /proc/<pid>/comm (works on older xdotool without getwindowclassname).
   setsid bash -c '
-    sleep 0.35
-    wid="$(xdotool getactivewindow 2>/dev/null || true)"
-    [ -n "$wid" ] || exit 0
-    cls="$(xdotool getwindowclassname "$wid" 2>/dev/null || true)"
-    case "${cls,,}" in
-      *doublecmd*)
-        xdotool key --clearmodifiers --delay 50 ctrl+r Tab ctrl+r Tab 2>/dev/null || true
-        ;;
-    esac
+    for _ in 1 2 3 4 5 6; do
+      sleep 0.2
+      wid="$(xdotool getactivewindow 2>/dev/null || true)"
+      [ -n "$wid" ] || continue
+      pid="$(xdotool getwindowpid "$wid" 2>/dev/null || true)"
+      comm=""
+      [ -n "$pid" ] && comm="$(cat "/proc/${pid}/comm" 2>/dev/null || true)"
+      case "${comm,,}" in
+        *doublecmd*)
+          xdotool key --clearmodifiers --delay 60 ctrl+r Tab ctrl+r Tab 2>/dev/null || true
+          exit 0
+          ;;
+        *terminal*|konsole|kitty|alacritty|foot|tilix|xterm)
+          continue
+          ;;
+        *)
+          exit 0
+          ;;
+      esac
+    done
   ' </dev/null >/dev/null 2>&1 &
 }
 
