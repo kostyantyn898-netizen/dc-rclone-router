@@ -33,7 +33,8 @@ With **dc-rclone-router**, you browse your mounted clouds in Double Commander as
 | :--- | :--- |
 | `dc_rclone_router.lua` | Double Commander `cm_ExecuteScript` hook for `F5` and `F6`; inspects `/proc/self/mounts` and routes to `rclone` or native DC commands. |
 | `dc_rclone_transfer.sh` | Maps mount paths to `rclone` remotes (stripping FUSE `{hash}` tags), opens a terminal window, runs `rclone copy`/`move` with live progress, and refreshes VFS cache via `rc.sock`. |
-| `install.py` | Safe config patcher for `~/.config/doublecmd/shortcuts.scf` and `doublecmd.xml` with automatic backups, `--dry-run`, and `--uninstall`. |
+| `install.py` | Safe config patcher for `~/.config/doublecmd/shortcuts.scf` and `doublecmd.xml` (including `28px` high-contrast `F5+ COPY` & `F6➔ MOVE` middle-toolbar badge icons) with automatic backups, `--dry-run`, and `--uninstall`. |
+| `icons/rclone_copy.png`, `icons/rclone_move.png` | High-contrast blue (`F5+ COPY`) and orange (`F6➔ MOVE`) toolbar badge icons so Copy vs Move is unmistakable at a glance without mouse-hovering. |
 
 ## Installation
 
