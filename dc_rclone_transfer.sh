@@ -11,7 +11,8 @@
 #   DC_RCLONE_TRANSFERS=4        Parallel file transfers (default: 4)
 #   DC_RCLONE_CHECKERS=8         Parallel checkers (default: 8)
 #   DC_RCLONE_STATS=1s           Progress refresh interval (default: 1s)
-#   DC_RCLONE_AUTOSTART=0        Set to 1 to skip Enter confirmation before transfer
+#   DC_RCLONE_CONFIRM=0          Set to 1 to ask for Enter confirmation before starting
+#   DC_RCLONE_WAIT_ON_OK=0       Set to 1 to keep terminal open after a successful transfer
 #   DC_RCLONE_EXTRA_FLAGS=""     Extra space-separated flags passed to rclone
 #   DC_RCLONE_TERMINAL=""        Force a specific terminal emulator binary
 #   DC_RCLONE_RC_SOCK_DIR=""     Optional directory containing rclone-<Name>/rc.sock
@@ -21,7 +22,8 @@ set -u
 TRANSFERS="${DC_RCLONE_TRANSFERS:-4}"
 CHECKERS="${DC_RCLONE_CHECKERS:-8}"
 STATS="${DC_RCLONE_STATS:-1s}"
-AUTOSTART="${DC_RCLONE_AUTOSTART:-0}"
+CONFIRM="${DC_RCLONE_CONFIRM:-0}"
+WAIT_ON_OK="${DC_RCLONE_WAIT_ON_OK:-0}"
 EXTRA_FLAGS_STR="${DC_RCLONE_EXTRA_FLAGS:-}"
 
 norm_path() {
@@ -414,7 +416,7 @@ if (( TOTAL_ITEMS == 0 )); then
   exit 1
 fi
 
-if [ "$AUTOSTART" != "1" ]; then
+if [ "$CONFIRM" = "1" ]; then
   read -r -p "${C_BOLD}[Enter] Start   |   [Ctrl+C] Cancel ${C_RST}" _
 fi
 
@@ -485,5 +487,7 @@ else
   EXIT_CODE=1
 fi
 echo "=================================================================="
-read -r -p "Press Enter to close... " _
+if (( EXIT_CODE != 0 )) || [ "$WAIT_ON_OK" = "1" ]; then
+  read -r -p "Press Enter to close... " _
+fi
 exit "$EXIT_CODE"

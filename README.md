@@ -17,7 +17,7 @@ With **dc-rclone-router**, you browse your mounted clouds in Double Commander as
   - Cloud A ↔ Cloud B (and instant **server-side** copy/move within the same remote)
 - **Zero overhead on local files:** when neither panel is on an `rclone` mount (or when pressing `F5`/`F6` inside the same directory to duplicate/rename, or inside virtual archives), Double Commander's native `cm_Copy` / `cm_Rename` runs immediately with no terminal spawned.
 - **Real parallel streams:** selected files from the same directory are batched via `--files-from-raw` so all `--transfers 4` streams run concurrently in a single progress view.
-- **Safe defaults:** `--transfers 4 --checkers 8 --update --progress --stats 1s`, `--delete-empty-src-dirs` for moved directories, confirmation prompt before starting, and automatic `rclone rc vfs/refresh` if an `rc.sock` socket exists for the mount.
+- **Safe defaults:** `--transfers 4 --checkers 8 --update --progress --stats 1s`, `--delete-empty-src-dirs` for moved directories, instant start & auto-close on success (pauses only on error), and automatic `rclone rc vfs/refresh` if an `rc.sock` socket exists for the mount.
 
 ## Requirements
 
@@ -65,7 +65,8 @@ You can customize behavior without editing the scripts:
 | `DC_RCLONE_TRANSFERS` | `4` | Number of parallel file transfers (`--transfers`). |
 | `DC_RCLONE_CHECKERS` | `8` | Number of parallel checkers (`--checkers`). |
 | `DC_RCLONE_STATS` | `1s` | Progress update interval (`--stats`). |
-| `DC_RCLONE_AUTOSTART` | `0` | Set to `1` to start immediately without waiting for `Enter`. |
+| `DC_RCLONE_CONFIRM` | `0` | Set to `1` to ask for `Enter` confirmation before starting. |
+| `DC_RCLONE_WAIT_ON_OK` | `0` | Set to `1` to keep the terminal open after a successful transfer (errors always pause). |
 | `DC_RCLONE_EXTRA_FLAGS` | *(empty)* | Additional space-separated flags passed to `rclone`. |
 | `DC_RCLONE_TERMINAL` | *(auto)* | Force a specific terminal emulator binary. |
 | `DC_RCLONE_RC_SOCK_DIR` | *(auto)* | Custom directory to look for `rclone-<MountName>/rc.sock` for instant `vfs/refresh`. |
